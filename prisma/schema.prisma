@@ -1,0 +1,692 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REJECTED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  BKASH
+  NAGAD
+  OTHER
+}
+
+enum TransactionStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+enum InventoryMovementType {
+  OPENING
+  PURCHASE
+  SALE
+  PURCHASE_RETURN
+  SALE_RETURN
+  ADJUSTMENT
+  REVERSAL
+  TRANSFER_OUT
+  TRANSFER_IN
+}
+
+enum StockTransferStatus {
+  DRAFT
+  DISPATCHED
+  RECEIVED
+  CANCELLED
+}
+
+enum CostSource {
+  MANUAL
+  COMMISSION_PAYMENT
+}
+
+enum SupplierLedgerType {
+  OPENING
+  PURCHASE
+  PAYMENT
+  PURCHASE_RETURN
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum CommissionLedgerType {
+  EARNING
+  PAYMENT
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum CommissionType {
+  PERCENT
+  PER_AMOUNT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+  LEAVE
+  HOLIDAY
+}
+
+model User {
+  id                 Int                  @id @default(autoincrement())
+  uuid               String               @unique @default(uuid())
+  firstName          String
+  lastName           String?
+  email              String               @unique
+  password           String
+  status             UserStatus           @default(PENDING)
+  isMainAdmin        Boolean              @default(false)
+  tokenVersion       Int                  @default(0)
+  permissions        Int[]                @default([])
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  purchases          Purchase[]
+  sales              Sale[]
+  payments           Payment[]
+  inventoryMovements InventoryMovement[]
+  supplierLedgers    SupplierLedger[]
+  commissionPayments CommissionPayment[]
+  commissionLedgers  CommissionLedger[]
+  attendanceCreated  SalesmanAttendance[] @relation("AttendanceCreatedBy")
+  attendanceUpdated  SalesmanAttendance[] @relation("AttendanceUpdatedBy")
+  costs              Cost[]
+  branches           UserBranch[]
+  stockTransfers     StockTransfer[]
+  passwordResetCode  PasswordResetCode?
+}
+
+model Branch {
+  id                   Int                  @id @default(autoincrement())
+  code                 String               @unique
+  name                 String
+  isActive             Boolean              @default(true)
+  isDefault            Boolean              @default(false)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  users                UserBranch[]
+  inventoryBalances    InventoryBalance[]
+  inventoryMovements   InventoryMovement[]
+  purchases            Purchase[]
+  sales                Sale[]
+  salesmen             Salesman[]
+  dailyCommissions     DailyCommission[]
+  commissionPayments   CommissionPayment[]
+  commissionLedgers    CommissionLedger[]
+  attendance           SalesmanAttendance[]
+  fixedCosts           FixedCost[]
+  costs                Cost[]
+  sourceTransfers      StockTransfer[]      @relation("TransferSource")
+  destinationTransfers StockTransfer[]      @relation("TransferDestination")
+  biometricDevices     BiometricDevice[]
+  holidays             Holiday[]
+
+  @@index([isActive, name])
+}
+
+model UserBranch {
+  userId    Int
+  branchId  Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  branch    Branch   @relation(fields: [branchId], references: [id])
+
+  @@id([userId, branchId])
+  @@index([branchId])
+}
+
+model ErpSetting {
+  id          Int    @id @default(1)
+  joiningTime String @default("09:00")
+}
+
+model Holiday {
+  id        Int       @id @default(autoincrement())
+  date      DateTime  @db.Date
+  name      String
+  branchId  Int?
+  createdAt DateTime  @default(now())
+  branch    Branch?   @relation(fields: [branchId], references: [id])
+
+  @@unique([date, branchId])
+  @@index([branchId, date])
+}
+
+model PasswordResetCode {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @unique
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model Supplier {
+  id          Int              @id @default(autoincrement())
+  name        String
+  code        String           @unique
+  phone       String?
+  email       String?
+  address     String?
+  contactName String?
+  notes       String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  products    Product[]
+  purchases   Purchase[]
+  payments    Payment[]
+  ledger      SupplierLedger[]
+  balance     SupplierBalance?
+
+  @@index([name])
+  @@index([isActive])
+}
+
+model Category {
+  id          Int        @id @default(autoincrement())
+  name        String     @unique
+  description String?
+  parentId    Int?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryHierarchy")
+  products    Product[]
+
+  @@index([parentId])
+}
+
+model Size {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  products  Product[]
+}
+
+model Color {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  hexCode  String?
+  isActive Boolean   @default(true)
+  products Product[]
+}
+
+model Product {
+  id                 Int                 @id @default(autoincrement())
+  name               String
+  sku                String              @unique
+  baseSku            String?
+  barcode            String?             @unique
+  description        String?
+  image              String?
+  supplierId         Int
+  categoryId         Int
+  sizeId             Int?
+  colorId            Int?
+  purchasePrice      Decimal             @default(0) @db.Decimal(14, 2)
+  sellingPrice       Decimal             @db.Decimal(14, 2)
+  isActive           Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  supplier           Supplier            @relation(fields: [supplierId], references: [id])
+  category           Category            @relation(fields: [categoryId], references: [id])
+  size               Size?               @relation(fields: [sizeId], references: [id])
+  color              Color?              @relation(fields: [colorId], references: [id])
+  inventory          InventoryBalance[]
+  inventoryMovements InventoryMovement[]
+  purchaseItems      PurchaseItem[]
+  saleItems          SaleItem[]
+  stockTransferItems StockTransferItem[]
+
+  @@index([name])
+  @@index([baseSku])
+  @@index([supplierId])
+  @@index([categoryId])
+  @@index([sizeId])
+  @@index([colorId])
+  @@index([categoryId, sizeId, colorId])
+}
+
+model Customer {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String?
+  address   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sales     Sale[]
+
+  @@index([name])
+  @@index([phone])
+}
+
+model Salesman {
+  id                 Int                  @id @default(autoincrement())
+  code               String               @unique
+  name               String
+  phone              String?
+  address            String?
+  isActive           Boolean              @default(true)
+  branchId           Int?
+  commissionType     CommissionType       @default(PERCENT)
+  commissionBase     Decimal              @default(0) @db.Decimal(14, 2)
+  commissionRate     Decimal              @default(0) @db.Decimal(14, 2)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  sales              Sale[]
+  dailyCommissions   DailyCommission[]
+  commissionPayments CommissionPayment[]
+  commissionBalance  CommissionBalance?
+  commissionLedgers  CommissionLedger[]
+  attendance         SalesmanAttendance[]
+  branch             Branch?              @relation(fields: [branchId], references: [id])
+
+  @@index([name])
+  @@index([isActive])
+  @@index([branchId])
+}
+
+model Purchase {
+  id                    Int                 @id @default(autoincrement())
+  invoiceNumber         String              @unique
+  supplierInvoiceNumber String?
+  supplierId            Int
+  branchId              Int
+  createdById           Int
+  subtotal              Decimal             @db.Decimal(16, 2)
+  discountTotal         Decimal             @default(0) @db.Decimal(16, 2)
+  grandTotal            Decimal             @db.Decimal(16, 2)
+  status                TransactionStatus   @default(POSTED)
+  purchaseDate          DateTime            @default(now())
+  notes                 String?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  supplier              Supplier            @relation(fields: [supplierId], references: [id])
+  branch                Branch              @relation(fields: [branchId], references: [id])
+  createdBy             User                @relation(fields: [createdById], references: [id])
+  items                 PurchaseItem[]
+  inventoryMovements    InventoryMovement[]
+  ledgerEntries         SupplierLedger[]
+
+  @@index([supplierId, purchaseDate])
+  @@index([purchaseDate])
+  @@index([status, purchaseDate])
+  @@index([branchId, purchaseDate])
+}
+
+model PurchaseItem {
+  id         Int      @id @default(autoincrement())
+  purchaseId Int
+  productId  Int
+  quantity   Int
+  unitPrice  Decimal  @db.Decimal(14, 2)
+  discount   Decimal  @default(0) @db.Decimal(14, 2)
+  lineTotal  Decimal  @db.Decimal(16, 2)
+  purchase   Purchase @relation(fields: [purchaseId], references: [id])
+  product    Product  @relation(fields: [productId], references: [id])
+
+  @@index([purchaseId])
+  @@index([productId])
+}
+
+model Sale {
+  id                 Int                 @id @default(autoincrement())
+  invoiceNumber      String              @unique
+  customerId         Int?
+  salesmanId         Int?
+  branchId           Int
+  createdById        Int
+  subtotal           Decimal             @db.Decimal(16, 2)
+  discountTotal      Decimal             @default(0) @db.Decimal(16, 2)
+  grandTotal         Decimal             @db.Decimal(16, 2)
+  paymentMethod      PaymentMethod
+  status             TransactionStatus   @default(POSTED)
+  commissionType     CommissionType      @default(PERCENT)
+  commissionBase     Decimal             @default(0) @db.Decimal(14, 2)
+  commissionRate     Decimal             @default(0) @db.Decimal(14, 2)
+  commissionAmount   Decimal             @default(0) @db.Decimal(16, 2)
+  saleDate           DateTime            @default(now())
+  notes              String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  customer           Customer?           @relation(fields: [customerId], references: [id])
+  salesman           Salesman?           @relation(fields: [salesmanId], references: [id])
+  branch             Branch              @relation(fields: [branchId], references: [id])
+  createdBy          User                @relation(fields: [createdById], references: [id])
+  items              SaleItem[]
+  inventoryMovements InventoryMovement[]
+  commissionLedgers  CommissionLedger[]
+
+  @@index([customerId, saleDate])
+  @@index([salesmanId, saleDate])
+  @@index([saleDate])
+  @@index([status, saleDate])
+  @@index([branchId, saleDate])
+}
+
+model FixedCost {
+  id        Int       @id @default(autoincrement())
+  name      String
+  amount    Decimal   @db.Decimal(14, 2)
+  startDate DateTime  @db.Date
+  endDate   DateTime? @db.Date
+  isActive  Boolean   @default(true)
+  branchId  Int?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  branch    Branch?   @relation(fields: [branchId], references: [id])
+
+  @@index([isActive, startDate, endDate])
+  @@index([name])
+  @@index([branchId])
+}
+
+model Cost {
+  id                  Int                @id @default(autoincrement())
+  name                String
+  amount              Decimal            @db.Decimal(14, 2)
+  date                DateTime           @db.Date
+  notes               String?
+  createdById         Int
+  branchId            Int?
+  source              CostSource         @default(MANUAL)
+  commissionPaymentId Int?               @unique
+  isVoided            Boolean            @default(false)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  createdBy           User               @relation(fields: [createdById], references: [id])
+  branch              Branch?            @relation(fields: [branchId], references: [id])
+  commissionPayment   CommissionPayment? @relation(fields: [commissionPaymentId], references: [id])
+
+  @@index([date])
+  @@index([name])
+  @@index([branchId, date])
+}
+
+model DailyCommission {
+  salesmanId      Int
+  branchId        Int
+  date            DateTime @db.Date
+  totalSales      Decimal  @default(0) @db.Decimal(16, 2)
+  totalCommission Decimal  @default(0) @db.Decimal(16, 2)
+  saleCount       Int      @default(0)
+  updatedAt       DateTime @updatedAt
+  salesman        Salesman @relation(fields: [salesmanId], references: [id])
+  branch          Branch   @relation(fields: [branchId], references: [id])
+
+  @@id([salesmanId, date, branchId])
+  @@index([date])
+  @@index([branchId, date])
+}
+
+model CommissionPayment {
+  id            Int                @id @default(autoincrement())
+  paymentNumber String             @unique
+  salesmanId    Int
+  branchId      Int?
+  amount        Decimal            @db.Decimal(16, 2)
+  paymentMethod PaymentMethod
+  paymentDate   DateTime           @default(now())
+  status        TransactionStatus  @default(DRAFT)
+  reference     String?
+  notes         String?
+  createdById   Int
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  salesman      Salesman           @relation(fields: [salesmanId], references: [id])
+  createdBy     User               @relation(fields: [createdById], references: [id])
+  ledgerEntries CommissionLedger[]
+  branch        Branch?            @relation(fields: [branchId], references: [id])
+  cost          Cost?
+
+  @@index([salesmanId, paymentDate])
+  @@index([status, paymentDate])
+}
+
+model CommissionBalance {
+  salesmanId  Int      @id
+  totalEarned Decimal  @default(0) @db.Decimal(16, 2)
+  totalPaid   Decimal  @default(0) @db.Decimal(16, 2)
+  dueAmount   Decimal  @default(0) @db.Decimal(16, 2)
+  updatedAt   DateTime @updatedAt
+  salesman    Salesman @relation(fields: [salesmanId], references: [id])
+}
+
+model CommissionLedger {
+  id               BigInt               @id @default(autoincrement())
+  salesmanId       Int
+  branchId         Int?
+  type             CommissionLedgerType
+  amountChange     Decimal              @db.Decimal(16, 2)
+  previousBalance  Decimal              @db.Decimal(16, 2)
+  resultingBalance Decimal              @db.Decimal(16, 2)
+  saleId           Int?
+  paymentId        Int?
+  userId           Int
+  idempotencyKey   String               @unique
+  notes            String?
+  createdAt        DateTime             @default(now())
+  salesman         Salesman             @relation(fields: [salesmanId], references: [id])
+  sale             Sale?                @relation(fields: [saleId], references: [id])
+  payment          CommissionPayment?   @relation(fields: [paymentId], references: [id])
+  user             User                 @relation(fields: [userId], references: [id])
+  branch           Branch?              @relation(fields: [branchId], references: [id])
+
+  @@index([salesmanId, createdAt])
+  @@index([saleId])
+  @@index([paymentId])
+  @@index([branchId, createdAt])
+}
+
+model SalesmanAttendance {
+  id                Int              @id @default(autoincrement())
+  salesmanId        Int
+  branchId          Int?
+  biometricDeviceId Int?
+  date              DateTime         @db.Date
+  status            AttendanceStatus
+  checkInAt         DateTime?
+  checkOutAt        DateTime?
+  notes             String?
+  createdById       Int?
+  updatedById       Int?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  salesman          Salesman         @relation(fields: [salesmanId], references: [id])
+  createdBy         User?            @relation("AttendanceCreatedBy", fields: [createdById], references: [id])
+  updatedBy         User?            @relation("AttendanceUpdatedBy", fields: [updatedById], references: [id])
+  branch            Branch?          @relation(fields: [branchId], references: [id])
+  biometricDevice   BiometricDevice? @relation(fields: [biometricDeviceId], references: [id])
+
+  @@unique([salesmanId, date])
+  @@index([date])
+  @@index([status])
+  @@index([salesmanId])
+  @@index([branchId, date])
+}
+
+model SaleItem {
+  id        Int     @id @default(autoincrement())
+  saleId    Int
+  productId Int
+  quantity  Int
+  unitPrice Decimal @db.Decimal(14, 2)
+  unitCost  Decimal @db.Decimal(14, 2)
+  discount  Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal Decimal @db.Decimal(16, 2)
+  sale      Sale    @relation(fields: [saleId], references: [id])
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+model Payment {
+  id            Int               @id @default(autoincrement())
+  paymentNumber String            @unique
+  supplierId    Int
+  createdById   Int
+  amount        Decimal           @db.Decimal(16, 2)
+  paymentMethod PaymentMethod
+  reference     String?
+  status        TransactionStatus @default(DRAFT)
+  paymentDate   DateTime          @default(now())
+  notes         String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  supplier      Supplier          @relation(fields: [supplierId], references: [id])
+  createdBy     User              @relation(fields: [createdById], references: [id])
+  ledgerEntries SupplierLedger[]
+
+  @@index([supplierId, paymentDate])
+  @@index([paymentDate])
+}
+
+model InventoryBalance {
+  branchId    Int
+  productId   Int
+  quantity    Int      @default(0)
+  averageCost Decimal  @default(0) @db.Decimal(18, 6)
+  updatedAt   DateTime @updatedAt
+  product     Product  @relation(fields: [productId], references: [id])
+  branch      Branch   @relation(fields: [branchId], references: [id])
+
+  @@id([branchId, productId])
+  @@index([productId])
+}
+
+model InventoryMovement {
+  id                BigInt                @id @default(autoincrement())
+  productId         Int
+  branchId          Int
+  type              InventoryMovementType
+  quantityChange    Int
+  previousQuantity  Int
+  resultingQuantity Int
+  unitCost          Decimal?              @db.Decimal(18, 6)
+  purchaseId        Int?
+  saleId            Int?
+  stockTransferId   Int?
+  userId            Int
+  idempotencyKey    String                @unique
+  reason            String?
+  createdAt         DateTime              @default(now())
+  product           Product               @relation(fields: [productId], references: [id])
+  purchase          Purchase?             @relation(fields: [purchaseId], references: [id])
+  sale              Sale?                 @relation(fields: [saleId], references: [id])
+  stockTransfer     StockTransfer?        @relation(fields: [stockTransferId], references: [id])
+  branch            Branch                @relation(fields: [branchId], references: [id])
+  user              User                  @relation(fields: [userId], references: [id])
+
+  @@index([productId, createdAt])
+  @@index([purchaseId])
+  @@index([saleId])
+  @@index([createdAt])
+  @@index([branchId, productId, createdAt])
+  @@index([stockTransferId])
+}
+
+model StockTransfer {
+  id                  Int                 @id @default(autoincrement())
+  transferNumber      String              @unique
+  sourceBranchId      Int
+  destinationBranchId Int
+  status              StockTransferStatus @default(DRAFT)
+  notes               String?
+  createdById         Int
+  dispatchedAt        DateTime?
+  receivedAt          DateTime?
+  cancelledAt         DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  sourceBranch        Branch              @relation("TransferSource", fields: [sourceBranchId], references: [id])
+  destinationBranch   Branch              @relation("TransferDestination", fields: [destinationBranchId], references: [id])
+  createdBy           User                @relation(fields: [createdById], references: [id])
+  items               StockTransferItem[]
+  movements           InventoryMovement[]
+
+  @@index([sourceBranchId, status])
+  @@index([destinationBranchId, status])
+  @@index([createdAt])
+}
+
+model StockTransferItem {
+  id              Int           @id @default(autoincrement())
+  stockTransferId Int
+  productId       Int
+  quantity        Int
+  unitCost        Decimal       @default(0) @db.Decimal(18, 6)
+  stockTransfer   StockTransfer @relation(fields: [stockTransferId], references: [id])
+  product         Product       @relation(fields: [productId], references: [id])
+
+  @@unique([stockTransferId, productId])
+  @@index([productId])
+}
+
+model BiometricDevice {
+  id         Int                  @id @default(autoincrement())
+  code       String               @unique
+  name       String
+  secretHash String
+  branchId   Int
+  isActive   Boolean              @default(true)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  branch     Branch               @relation(fields: [branchId], references: [id])
+  attendance SalesmanAttendance[]
+
+  @@index([branchId, isActive])
+}
+
+model SupplierBalance {
+  supplierId Int      @id
+  dueAmount  Decimal  @default(0) @db.Decimal(16, 2)
+  updatedAt  DateTime @updatedAt
+  supplier   Supplier @relation(fields: [supplierId], references: [id])
+}
+
+model SupplierLedger {
+  id               BigInt             @id @default(autoincrement())
+  supplierId       Int
+  type             SupplierLedgerType
+  amountChange     Decimal            @db.Decimal(16, 2)
+  previousBalance  Decimal            @db.Decimal(16, 2)
+  resultingBalance Decimal            @db.Decimal(16, 2)
+  purchaseId       Int?
+  paymentId        Int?
+  userId           Int
+  idempotencyKey   String             @unique
+  notes            String?
+  createdAt        DateTime           @default(now())
+  supplier         Supplier           @relation(fields: [supplierId], references: [id])
+  purchase         Purchase?          @relation(fields: [purchaseId], references: [id])
+  payment          Payment?           @relation(fields: [paymentId], references: [id])
+  user             User               @relation(fields: [userId], references: [id])
+
+  @@index([supplierId, createdAt])
+  @@index([purchaseId])
+  @@index([paymentId])
+}

@@ -1,0 +1,101 @@
+import { PERMISSION_IDS } from "../../admin/security/permissionIds.js";
+
+export const models = {
+  products: {
+    model: "product",
+    permission: PERMISSION_IDS.PRODUCTS,
+    fields: {
+      name: "required",
+      sku: "required",
+      barcode: "text",
+      description: "text",
+      image: "text",
+      supplierId: "id",
+      categoryId: "id",
+      sizeId: "optionalId",
+      colorId: "optionalId",
+      purchasePrice: "money",
+      sellingPrice: "money",
+      isActive: "boolean",
+    },
+    required: ["name", "sku", "supplierId", "categoryId", "sellingPrice"],
+    include: {
+      supplier: true,
+      category: true,
+      size: true,
+      color: true,
+      inventory: true,
+    },
+    search: ["name", "sku", "barcode"],
+  },
+  categories: {
+    model: "category",
+    permission: PERMISSION_IDS.CATEGORIES,
+    fields: {
+      name: "required",
+      description: "text",
+      parentId: "optionalId",
+      isActive: "boolean",
+    },
+    required: ["name"],
+    include: {
+      parent: true,
+    },
+    search: ["name"],
+  },
+  suppliers: {
+    model: "supplier",
+    permission: PERMISSION_IDS.SUPPLIERS,
+    fields: {
+      name: "required",
+      code: "required",
+      phone: "text",
+      email: "text",
+      address: "text",
+      contactName: "text",
+      notes: "text",
+      isActive: "boolean",
+    },
+    required: ["name", "code"],
+    include: {
+      balance: true,
+    },
+    search: ["name", "code", "phone"],
+  },
+  salesmen: {
+    model: "salesman",
+    permission: PERMISSION_IDS.SALESMEN,
+    fields: {
+      code: "required",
+      name: "required",
+      phone: "text",
+      address: "text",
+      branchId: "id",
+      isActive: "boolean",
+    },
+    required: ["code", "name", "branchId"],
+    search: ["code", "name", "phone"],
+  },
+  sizes: {
+    model: "size",
+    permission: PERMISSION_IDS.SIZES,
+    fields: {
+      name: "required",
+      sortOrder: "integer",
+      isActive: "boolean",
+    },
+    required: ["name"],
+    search: ["name"],
+  },
+  colors: {
+    model: "color",
+    permission: PERMISSION_IDS.COLORS,
+    fields: {
+      name: "required",
+      hexCode: "text",
+      isActive: "boolean",
+    },
+    required: ["name"],
+    search: ["name"],
+  },
+};

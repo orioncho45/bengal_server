@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Purchase" ALTER COLUMN "status" SET DEFAULT 'POSTED';
+
+-- AlterTable
+ALTER TABLE "Sale" ALTER COLUMN "status" SET DEFAULT 'POSTED';
