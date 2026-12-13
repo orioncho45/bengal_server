@@ -216,13 +216,10 @@ export async function createPostedTransaction(
     if (data.salesmanId) {
       const salesman = await tx.salesman.findUnique({
         where: { id: data.salesmanId },
-        select: { branchId: true, isActive: true },
+        select: { isActive: true },
       });
-      if (!salesman?.isActive || salesman.branchId !== branchId) {
-        throw bad(
-          "The salesman must be active and assigned to this branch.",
-          409,
-        );
+      if (!salesman?.isActive) {
+        throw bad("The salesman must be active.", 409);
       }
     }
     const customerName = text(body.customerName, "Customer name");

@@ -64,44 +64,7 @@ async function overview(query, branchContext, maximum = 100) {
         })),
       }
     : {};
-  const where = {
-    AND: [
-      search,
-      {
-        OR: [
-          {
-            branchId: {
-              in: branchContext.selectedId
-                ? [branchContext.selectedId]
-                : branchContext.branchIds,
-            },
-          },
-          {
-            dailyCommissions: {
-              some: {
-                ...branchContext.filter,
-                date: {
-                  gte: period.fromDate,
-                  lte: period.toDate,
-                },
-              },
-            },
-          },
-          {
-            commissionPayments: {
-              some: {
-                ...branchContext.filter,
-                paymentDate: {
-                  gte: period.fromTimestamp,
-                  lt: period.toTimestamp,
-                },
-              },
-            },
-          },
-        ],
-      },
-    ],
-  };
+  const where = search;
   const sortBy = ["id", "name", "code", "commissionRate"].includes(query.sortBy)
     ? query.sortBy
     : "name";
@@ -269,7 +232,6 @@ export const updateRate = async (req, res) => {
     },
   });
   if (!current) throw bad("Salesman not found.", 404);
-  req.branchContext.requireAccess(current.branchId);
   const salesman = await prisma.salesman.update({
     where: {
       id: id(req.params.id),
@@ -290,7 +252,6 @@ export const getSalesmanDashboard = async (req, res) => {
   if (!salesman) {
     throw bad("Salesman not found.", 404);
   }
-  req.branchContext.requireAccess(salesman.branchId);
   const canViewCommission =
     req.user.isMainAdmin ||
     !req.user.permissions.includes(PERMISSION_IDS.COMMISSIONS_VIEW);

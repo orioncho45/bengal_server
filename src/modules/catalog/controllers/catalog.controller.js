@@ -248,15 +248,6 @@ export const handleCatalog6 = (path, config) => async (req, res) => {
           supplierId: int(req.query.supplierId, "Supplier"),
         }
       : {}),
-    ...(path === "salesmen"
-      ? {
-          branchId: {
-            in: req.branchContext.selectedId
-              ? [req.branchContext.selectedId]
-              : req.branchContext.branchIds,
-          },
-        }
-      : {}),
   };
   const include =
     path === "products"
@@ -334,7 +325,6 @@ export const handleCatalog7 = (path, config) => async (req, res) => {
     include,
   });
   if (!item) throw bad("Record not found.", 404);
-  if (path === "salesmen") req.branchContext.requireAccess(item.branchId);
   res.json({
     data: visibleRecord(item, path, req.user),
   });
@@ -371,7 +361,6 @@ export const handleCatalog9 = (path, config) => async (req, res) => {
       },
     });
     if (!current) throw bad("Salesman not found.", 404);
-    req.branchContext.requireAccess(current.branchId);
     if (data.branchId) {
       data.branchId = req.branchContext.resolveWriteBranch(data.branchId);
     }
@@ -411,7 +400,6 @@ export const handleCatalog10 = (path, config) => async (req, res) => {
       },
     });
     if (!current) throw bad("Salesman not found.", 404);
-    req.branchContext.requireAccess(current.branchId);
   }
   await prisma[config.model].delete({
     where: {
